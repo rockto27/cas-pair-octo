@@ -34,10 +34,20 @@ class RandomWalk(Node):
         self.p = p
 
         # TODO 1: self.pub, a publisher of TwistStamped on the relative topic 'cmd_vel'
-
+        self.pub = self.create_publisher(
+            TwistStamped,
+            'cmd_vel',
+            10
+        )
         # TODO 2: self.sub, a subscription to LaserScan on 'scan' that calls self.on_scan.
         # QoS: qos_profile_sensor_data - the real robot's lidar publishes best effort, and a
         # reliable subscription gets nothing from it
+        self.sub = self.create_subscription(
+            LaserScan,
+            'scan',
+            self.on_scan,
+            qos_profile_sensor_data
+        )
 
         # The watchdog runs on a steady clock, not ROS time: with use_sim_time a stopped
         # simulator also stops ROS time, and a timer on it would never fire to say so.
@@ -75,6 +85,10 @@ class RandomWalk(Node):
         self.turn = turn
         # TODO 3: turning: no forward speed, turn * turn_speed. Otherwise forward_speed, no turn.
         # Use self.send(linear, angular).
+        if self.turn != 0:
+            self.send(0.0, self.turn * p['turn_speed'])
+        else:
+            self.send(p['forward_speed'], 0.0)
 
     def send(self, linear, angular):
         msg = TwistStamped()
@@ -82,6 +96,9 @@ class RandomWalk(Node):
         msg.header.frame_id = 'base_link'
         # TODO 4: the velocities go in msg.twist: linear.x in m/s, angular.z in rad/s.
         # Then publish msg.
+        msg.twist.linear.x = linear
+        msg.twist.angular.z = angular
+        self.pub.publish(msg)
 
 
 def main(args=None):
@@ -96,9 +113,11 @@ def main(args=None):
         pass
     finally:
         # TODO 6: send the stop - zero forward, zero turn
+        #node.destroy_node()
+        #rclpy.try_shutdown()
+        node.send(0.0, 0.0)
         node.destroy_node()
         rclpy.try_shutdown()
-
 
 if __name__ == '__main__':
     main()
