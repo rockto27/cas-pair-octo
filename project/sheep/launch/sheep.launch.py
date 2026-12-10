@@ -6,7 +6,7 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 ARGS = {'flee_speed': '0.15', 'flee_distance': '1.2', 'calm_distance': '1.6',
-        'look_ahead': '0.6', 'clearance': '0.03'}
+        'look_ahead': '0.6', 'clearance': '0.06'}
 
 
 def generate_launch_description():

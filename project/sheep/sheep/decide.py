@@ -24,7 +24,7 @@ class Params:
     cluster_gap: float = 0.10     # neighbouring points further apart = different objects
     look_ahead: float = 0.6       # a ray is "free" if nothing is closer than this
     robot_half_width: float = 0.09   # TurtleBot3 Burger is ~18 cm wide
-    clearance: float = 0.03       # extra space wanted on each side
+    clearance: float = 0.06       # extra space wanted on each side
     flee_speed: float = 0.15      # m/s, burger max is 0.22
     turn_speed: float = 1.5       # rad/s, max
     turn_gain: float = 2.0        # angular = turn_gain * heading error
