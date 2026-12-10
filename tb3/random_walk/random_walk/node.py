@@ -113,11 +113,10 @@ def main(args=None):
         pass
     finally:
         # TODO 6: send the stop - zero forward, zero turn
-        #node.destroy_node()
-        #rclpy.try_shutdown()
         node.send(0.0, 0.0)
         node.destroy_node()
         rclpy.try_shutdown()
+
 
 if __name__ == '__main__':
     main()

@@ -35,8 +35,7 @@ def next_turn(turn, nearest, stop_distance, clear_distance, pick_direction):
     # TODO 5: already turning: keep turning in the same direction, until clear.
     # Not turning: start a turn when something is closer than stop_distance, in the
     # direction pick_direction() returns. Otherwise drive on (0).
-    #return 0
-        # already turning: keep turning until clear
+    # already turning: keep turning in the same direction until clear
     if turn != 0:
         if nearest is None or nearest > clear_distance:
             return 0
