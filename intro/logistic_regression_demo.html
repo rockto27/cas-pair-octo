@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Logistic Regression Demo</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; padding: 20px; }
+  h1 { text-align: center; margin-bottom: 16px; font-size: 1.5rem; }
+  .nav-bar { max-width: 1100px; margin: 0 auto 12px; display: flex; gap: 8px; }
+  .nav-bar a { padding: 6px 16px; border-radius: 6px; text-decoration: none; font-size: .85rem; font-weight: 600; border: 1px solid #ccc; color: #333; background: #fff; transition: all .15s; }
+  .nav-bar a:hover { background: #f0f0f0; }
+  .nav-bar a.current { background: #4a7cff; color: #fff; border-color: #4a7cff; pointer-events: none; }
+  .container { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr 300px; gap: 16px; }
+  #classPlot, #sigmoidPlot { width: 100%; height: 420px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  .panel { background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .control label { font-weight: 600; font-size: .85rem; display: flex; justify-content: space-between; }
+  .control input[type=range] { width: 100%; margin-top: 4px; }
+  .toggle-row { display: flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 600; }
+  .toggle-row input[type=checkbox] { width: 16px; height: 16px; }
+  .btn-new-data { padding: 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; font-size: .85rem; }
+  .btn-new-data:hover { background: #f0f0f0; }
+  .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .metric { text-align: center; padding: 6px; border-radius: 6px; background: #f8f9fa; }
+  .metric .label { font-size: .65rem; text-transform: uppercase; letter-spacing: .5px; color: #666; }
+  .metric .value { font-size: .95rem; font-weight: 700; margin-top: 2px; }
+  .formula-box { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px 12px; font-size: .78rem; line-height: 1.5; }
+  .formula-box .formula { font-family: 'Times New Roman', Georgia, serif; font-size: .9rem; text-align: center; margin: 4px 0; color: #1a1a1a; }
+  .formula-box .hint { color: #666; font-style: italic; margin-top: 4px; }
+  .bottom-row { max-width: 1100px; margin: 12px auto 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1000px) { .container { grid-template-columns: 1fr; } .bottom-row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="nav-bar">
+  <a href="polynomial_regression_demo.html">Polynomial Regression</a>
+  <a href="gradient_descent_demo.html">Gradient Descent</a>
+  <a href="logistic_regression_demo.html" class="current">Logistic Regression</a>
+</div>
+<h1>From Linear to Logistic Regression</h1>
+<div class="container">
+  <div id="classPlot"></div>
+  <div id="sigmoidPlot"></div>
+  <div class="panel">
+    <div class="control">
+      <label>Data Points <span id="nVal">40</span></label>
+      <input type="range" id="npoints" min="10" max="200" value="40" step="5">
+    </div>
+    <div class="control">
+      <label>Class Separation <span id="sepVal">2.0</span></label>
+      <input type="range" id="separation" min="0.5" max="5" value="2" step="0.1">
+    </div>
+    <div class="control">
+      <label>Noise / Overlap <span id="noiseVal">0.8</span></label>
+      <input type="range" id="noise" min="0.1" max="2" value="0.8" step="0.1">
+    </div>
+    <div class="control">
+      <label>Outlier Position <span id="outlierVal">off</span></label>
+      <input type="range" id="outlier" min="0" max="15" value="0" step="0.5">
+    </div>
+    <div class="control">
+      <label>Decision Threshold <span id="threshVal">0.50</span></label>
+      <input type="range" id="threshold" min="0.1" max="0.9" value="0.5" step="0.05">
+    </div>
+    <div class="toggle-row"><input type="checkbox" id="showLinear" checked> Show Linear Regression</div>
+    <div class="toggle-row"><input type="checkbox" id="showLogistic" checked> Show Logistic Regression</div>
+    <button class="btn-new-data" id="btnNewData">New Data</button>
+    <div class="metrics-grid">
+      <div class="metric"><div class="label">Linear Accuracy</div><div class="value" id="linAcc">—</div></div>
+      <div class="metric"><div class="label">Logistic Accuracy</div><div class="value" id="logAcc">—</div></div>
+    </div>
+  </div>
+</div>
+<div class="bottom-row">
+  <div class="formula-box">
+    <strong>Linear Regression for Classification</strong>
+    <div class="formula">P(y=1|x) = &beta;<sub>0</sub> + &beta;<sub>1</sub>x</div>
+    <div class="hint">Problem: predictions can be &lt; 0 or &gt; 1 — not valid probabilities!</div>
+    <div style="margin-top:6px"><strong>Decision boundary:</strong> classify as 1 when &beta;<sub>0</sub> + &beta;<sub>1</sub>x &ge; threshold</div>
+  </div>
+  <div class="formula-box">
+    <strong>Logistic Regression</strong>
+    <div class="formula">P(y=1|x) = &sigma;(&beta;<sub>0</sub> + &beta;<sub>1</sub>x) = 1 / (1 + e<sup>&minus;(&beta;<sub>0</sub> + &beta;<sub>1</sub>x)</sup>)</div>
+    <div class="hint">Output is always in [0, 1] — a proper probability.</div>
+    <div style="margin-top:6px"><strong>Loss:</strong> Binary cross-entropy (log-loss)</div>
+    <div class="formula" style="font-size:.82rem">L = &minus;(1/n) &sum; [y<sub>i</sub> log(&sigma;(z<sub>i</sub>)) + (1&minus;y<sub>i</sub>) log(1&minus;&sigma;(z<sub>i</sub>))]</div>
+  </div>
+</div>
+
+<script>
+// --- Seeded PRNG ---
+let seed = 99;
+function xorshift() {
+  let s = seed;
+  s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+  seed = s;
+  return (s >>> 0) / 4294967296;
+}
+function randNormal() {
+  let u, v, s;
+  do { u = 2*xorshift()-1; v = 2*xorshift()-1; s = u*u+v*v; } while (s >= 1 || s === 0);
+  return u * Math.sqrt(-2 * Math.log(s) / s);
+}
+
+// --- Data ---
+let xs = [], ys = []; // ys in {0, 1}
+
+function generateData() {
+  const n = parseInt(document.getElementById('npoints').value);
+  const sep = parseFloat(document.getElementById('separation').value);
+  const noise = parseFloat(document.getElementById('noise').value);
+  const outlierPos = parseFloat(document.getElementById('outlier').value);
+  xs = []; ys = [];
+  const nPerClass = Math.floor(n / 2);
+  // Class 0
+  for (let i = 0; i < nPerClass; i++) {
+    xs.push(-sep / 2 + noise * randNormal());
+    ys.push(0);
+  }
+  // Class 1
+  for (let i = 0; i < nPerClass; i++) {
+    xs.push(sep / 2 + noise * randNormal());
+    ys.push(1);
+  }
+  // Outlier (class 1, far right)
+  if (outlierPos > 0) {
+    xs.push(outlierPos);
+    ys.push(1);
+  }
+}
+
+// --- Sigmoid ---
+function sigmoid(z) { return 1 / (1 + Math.exp(-z)); }
+
+// --- Linear regression (OLS) on {0,1} targets ---
+function fitLinear() {
+  const n = xs.length;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let i = 0; i < n; i++) {
+    sx += xs[i]; sy += ys[i]; sxx += xs[i]*xs[i]; sxy += xs[i]*ys[i];
+  }
+  const denom = n*sxx - sx*sx;
+  if (Math.abs(denom) < 1e-12) return { b0: 0.5, b1: 0 };
+  const b1 = (n*sxy - sx*sy) / denom;
+  const b0 = (sy - b1*sx) / n;
+  return { b0, b1 };
+}
+
+// --- Logistic regression via Newton's method (IRLS) ---
+function fitLogistic() {
+  const n = xs.length;
+  let b0 = 0, b1 = 0;
+  for (let iter = 0; iter < 200; iter++) {
+    // Gradient and Hessian
+    let g0 = 0, g1 = 0;
+    let h00 = 0, h01 = 0, h11 = 0;
+    for (let i = 0; i < n; i++) {
+      const p = sigmoid(b0 + b1 * xs[i]);
+      const e = p - ys[i];
+      g0 += e;
+      g1 += e * xs[i];
+      const w = p * (1 - p) + 1e-12; // weight (avoid zero)
+      h00 += w;
+      h01 += w * xs[i];
+      h11 += w * xs[i] * xs[i];
+    }
+    // Solve 2x2 Newton step: H * delta = g
+    const det = h00 * h11 - h01 * h01;
+    if (Math.abs(det) < 1e-14) break;
+    const db0 = (h11 * g0 - h01 * g1) / det;
+    const db1 = (h00 * g1 - h01 * g0) / det;
+    b0 -= db0;
+    b1 -= db1;
+    if (Math.abs(db0) + Math.abs(db1) < 1e-10) break;
+  }
+  return { b0, b1 };
+}
+
+// --- Accuracy ---
+function accuracy(b0, b1, useLogistic, threshold) {
+  let correct = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const raw = b0 + b1 * xs[i];
+    const prob = useLogistic ? sigmoid(raw) : raw;
+    const pred = prob >= threshold ? 1 : 0;
+    if (pred === ys[i]) correct++;
+  }
+  return correct / xs.length;
+}
+
+// --- Plotting ---
+let classPlotInit = false, sigmoidPlotInit = false;
+
+function updateAll() {
+  const threshold = parseFloat(document.getElementById('threshold').value);
+  const showLin = document.getElementById('showLinear').checked;
+  const showLog = document.getElementById('showLogistic').checked;
+
+  // Update labels
+  document.getElementById('nVal').textContent = document.getElementById('npoints').value;
+  document.getElementById('sepVal').textContent = parseFloat(document.getElementById('separation').value).toFixed(1);
+  document.getElementById('noiseVal').textContent = parseFloat(document.getElementById('noise').value).toFixed(1);
+  const outlierPos = parseFloat(document.getElementById('outlier').value);
+  document.getElementById('outlierVal').textContent = outlierPos === 0 ? 'off' : outlierPos.toFixed(1);
+  document.getElementById('threshVal').textContent = threshold.toFixed(2);
+
+  // Fit models
+  const lin = fitLinear();
+  const log = fitLogistic();
+
+  // Accuracies
+  const linAcc = accuracy(lin.b0, lin.b1, false, threshold);
+  const logAcc = accuracy(log.b0, log.b1, true, threshold);
+  document.getElementById('linAcc').textContent = (linAcc * 100).toFixed(1) + '%';
+  document.getElementById('logAcc').textContent = (logAcc * 100).toFixed(1) + '%';
+
+  // Data range
+  const xMin = Math.min(...xs) - 1;
+  const xMax = Math.max(...xs) + 1;
+
+  // Dense x for curves
+  const xDense = [];
+  for (let i = 0; i <= 200; i++) xDense.push(xMin + (xMax - xMin) * i / 200);
+
+  // Jitter y for display
+  const yJittered = ys.map(y => y + (xorshift() - 0.5) * 0.06);
+  // Restore seed consistency — use a fixed jitter seed
+  const savedSeed = seed;
+  seed = 55555;
+  const yJitter = ys.map(y => y + (xorshift() - 0.5) * 0.06);
+  seed = savedSeed;
+
+  // --- Classification plot ---
+  const classTraces = [];
+
+  // Data points colored by class
+  const x0 = [], y0 = [], x1 = [], y1 = [];
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === 0) { x0.push(xs[i]); y0.push(yJitter[i]); }
+    else { x1.push(xs[i]); y1.push(yJitter[i]); }
+  }
+  classTraces.push({ x: x0, y: y0, mode: 'markers', name: 'Class 0', marker: { color: '#e74c3c', size: 8 } });
+  classTraces.push({ x: x1, y: y1, mode: 'markers', name: 'Class 1', marker: { color: '#4a7cff', size: 8 } });
+
+  if (showLin) {
+    const yLin = xDense.map(x => lin.b0 + lin.b1 * x);
+    classTraces.push({ x: xDense, y: yLin, mode: 'lines', name: 'Linear Reg', line: { color: '#e67e22', width: 2.5 } });
+    // Decision boundary
+    if (Math.abs(lin.b1) > 1e-10) {
+      const xBound = (threshold - lin.b0) / lin.b1;
+      if (xBound >= xMin && xBound <= xMax) {
+        classTraces.push({ x: [xBound, xBound], y: [-0.15, 1.15], mode: 'lines', name: 'Linear boundary',
+          line: { color: '#e67e22', width: 1.5, dash: 'dash' }, showlegend: false });
+      }
+    }
+  }
+
+  if (showLog) {
+    const yLog = xDense.map(x => sigmoid(log.b0 + log.b1 * x));
+    classTraces.push({ x: xDense, y: yLog, mode: 'lines', name: 'Logistic Reg', line: { color: '#2ecc71', width: 2.5 } });
+    // Decision boundary
+    if (Math.abs(log.b1) > 1e-10) {
+      const logitThresh = Math.log(threshold / (1 - threshold));
+      const xBound = (logitThresh - log.b0) / log.b1;
+      if (xBound >= xMin && xBound <= xMax) {
+        classTraces.push({ x: [xBound, xBound], y: [-0.15, 1.15], mode: 'lines', name: 'Logistic boundary',
+          line: { color: '#2ecc71', width: 1.5, dash: 'dash' }, showlegend: false });
+      }
+    }
+  }
+
+  // Threshold line
+  classTraces.push({ x: [xMin, xMax], y: [threshold, threshold], mode: 'lines', name: 'Threshold',
+    line: { color: '#999', width: 1, dash: 'dot' }, showlegend: false });
+
+  const classLayout = {
+    margin: { t: 30, r: 20, b: 45, l: 50 },
+    title: { text: 'Classification: Linear vs Logistic', font: { size: 14 } },
+    xaxis: { title: 'x (feature)', range: [xMin, xMax] },
+    yaxis: { title: 'P(y=1) / class', range: [-0.15, 1.15] },
+    legend: { x: 0.01, y: 0.99, bgcolor: 'rgba(255,255,255,0.8)' },
+    font: { family: '-apple-system, sans-serif' },
+  };
+  if (!classPlotInit) {
+    Plotly.newPlot('classPlot', classTraces, classLayout, { responsive: true });
+    classPlotInit = true;
+  } else {
+    Plotly.react('classPlot', classTraces, classLayout);
+  }
+
+  // --- Sigmoid plot ---
+  const zDense = [];
+  for (let i = 0; i <= 200; i++) zDense.push(-8 + 16 * i / 200);
+  const sigDense = zDense.map(z => sigmoid(z));
+
+  // Map data points to z-space using logistic params
+  const zData = xs.map(x => log.b0 + log.b1 * x);
+  const pData = zData.map(z => sigmoid(z));
+
+  const sigTraces = [
+    { x: zDense, y: sigDense, mode: 'lines', name: '\u03C3(z)', line: { color: '#aaa', width: 2 } },
+  ];
+
+  // Data points in z-space, colored by class
+  const z0 = [], p0 = [], z1 = [], p1 = [];
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === 0) { z0.push(zData[i]); p0.push(pData[i]); }
+    else { z1.push(zData[i]); p1.push(pData[i]); }
+  }
+  sigTraces.push({ x: z0, y: p0, mode: 'markers', name: 'Class 0', marker: { color: '#e74c3c', size: 7 } });
+  sigTraces.push({ x: z1, y: p1, mode: 'markers', name: 'Class 1', marker: { color: '#4a7cff', size: 7 } });
+
+  // Threshold line
+  const logitThresh = Math.log(threshold / (1 - threshold));
+  sigTraces.push({ x: [-8, 8], y: [threshold, threshold], mode: 'lines', name: 'Threshold',
+    line: { color: '#999', width: 1, dash: 'dot' }, showlegend: false });
+  sigTraces.push({ x: [logitThresh, logitThresh], y: [0, 1], mode: 'lines', name: 'z at threshold',
+    line: { color: '#2ecc71', width: 1.5, dash: 'dash' }, showlegend: false });
+
+  const sigLayout = {
+    margin: { t: 30, r: 20, b: 45, l: 50 },
+    title: { text: 'Sigmoid: \u03C3(z) = 1/(1+e\u207B\u1DBF)', font: { size: 14 } },
+    xaxis: { title: 'z = \u03B2\u2080 + \u03B2\u2081x', range: [-8, 8] },
+    yaxis: { title: '\u03C3(z)', range: [-0.05, 1.05] },
+    legend: { x: 0.01, y: 0.99, bgcolor: 'rgba(255,255,255,0.8)' },
+    font: { family: '-apple-system, sans-serif' },
+  };
+  if (!sigmoidPlotInit) {
+    Plotly.newPlot('sigmoidPlot', sigTraces, sigLayout, { responsive: true });
+    sigmoidPlotInit = true;
+  } else {
+    Plotly.react('sigmoidPlot', sigTraces, sigLayout);
+  }
+}
+
+// --- Event listeners ---
+['npoints', 'separation', 'noise', 'outlier'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    seed = parseInt(document.getElementById('btnNewData').dataset.seed || 99);
+    generateData();
+    updateAll();
+  });
+});
+document.getElementById('threshold').addEventListener('input', () => updateAll());
+document.getElementById('showLinear').addEventListener('change', () => updateAll());
+document.getElementById('showLogistic').addEventListener('change', () => updateAll());
+
+document.getElementById('btnNewData').addEventListener('click', () => {
+  const newSeed = Math.floor(Math.random() * 100000);
+  seed = newSeed;
+  document.getElementById('btnNewData').dataset.seed = newSeed;
+  generateData();
+  updateAll();
+});
+
+// --- Init ---
+generateData();
+updateAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Polynomial Regression Demo</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; padding: 20px; }
+  h1 { text-align: center; margin-bottom: 16px; font-size: 1.5rem; }
+  .container { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 1fr 320px; gap: 20px; }
+  .plots { display: flex; flex-direction: column; gap: 12px; }
+  #plot { width: 100%; height: 420px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  #errorPlot { width: 100%; height: 220px; background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+  .panel { background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .control label { font-weight: 600; font-size: .85rem; display: flex; justify-content: space-between; }
+  .control input[type=range] { width: 100%; margin-top: 4px; }
+  .method-toggle { display: flex; gap: 0; }
+  .method-toggle button { flex: 1; padding: 6px 0; border: 1px solid #ccc; background: #f0f0f0; cursor: pointer; font-size: .8rem; transition: all .15s; }
+  .method-toggle button:first-child { border-radius: 4px 0 0 4px; }
+  .method-toggle button:last-child { border-radius: 0 4px 4px 0; }
+  .method-toggle button.active { background: #4a7cff; color: #fff; border-color: #4a7cff; }
+  .metrics { font-size: .85rem; }
+  .metrics table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .metrics th, .metrics td { text-align: left; padding: 2px 6px; font-size: .8rem; }
+  .metrics th { border-bottom: 1px solid #ddd; }
+  .mse-box { display: flex; gap: 12px; }
+  .mse-box div { flex: 1; text-align: center; padding: 8px; border-radius: 6px; }
+  .mse-box .train { background: #e8f0fe; }
+  .mse-box .test { background: #fce8e8; }
+  .mse-box .label { font-size: .7rem; text-transform: uppercase; letter-spacing: .5px; color: #666; }
+  .mse-box .value { font-size: 1.1rem; font-weight: 700; margin-top: 2px; }
+  .btn-new-data { padding: 8px; border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; font-size: .85rem; }
+  .btn-new-data:hover { background: #f0f0f0; }
+  .coeff-wrap { max-height: 150px; overflow-y: auto; }
+  .near-zero { color: #bbb; }
+  .formula-box { background: #f8f9fa; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px 12px; font-size: .8rem; line-height: 1.5; }
+  .formula-box .formula { font-family: 'Times New Roman', Georgia, serif; font-size: .95rem; text-align: center; margin: 6px 0; color: #1a1a1a; }
+  .formula-box .hint { color: #666; font-style: italic; margin-top: 4px; }
+  .nav-bar { max-width: 1100px; margin: 0 auto 12px; display: flex; gap: 8px; }
+  .nav-bar a { padding: 6px 16px; border-radius: 6px; text-decoration: none; font-size: .85rem; font-weight: 600; border: 1px solid #ccc; color: #333; background: #fff; transition: all .15s; }
+  .nav-bar a:hover { background: #f0f0f0; }
+  .nav-bar a.current { background: #4a7cff; color: #fff; border-color: #4a7cff; pointer-events: none; }
+  @media (max-width: 800px) { .container { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="nav-bar">
+  <a href="polynomial_regression_demo.html" class="current">Polynomial Regression</a>
+  <a href="gradient_descent_demo.html">Gradient Descent</a>
+  <a href="logistic_regression_demo.html">Logistic Regression</a>
+</div>
+<h1>Polynomial Regression — Interactive Demo</h1>
+<div class="container">
+  <div class="plots">
+    <div id="plot"></div>
+    <div id="errorPlot"></div>
+  </div>
+  <div class="panel">
+    <div class="control">
+      <label>Polynomial Degree <span id="degVal">3</span></label>
+      <input type="range" id="degree" min="1" max="15" value="3" step="1">
+    </div>
+    <div class="control">
+      <label>Data Points <span id="nVal">50</span></label>
+      <input type="range" id="npoints" min="10" max="200" value="50" step="5">
+    </div>
+    <div class="control">
+      <label>Noise Level <span id="noiseVal">0.5</span></label>
+      <input type="range" id="noise" min="0" max="2" value="0.5" step="0.1">
+    </div>
+    <div class="control">
+      <label>Train Fraction <span id="splitVal">70%</span></label>
+      <input type="range" id="split" min="0.1" max="0.9" value="0.7" step="0.05">
+    </div>
+    <div class="control">
+      <label>Regularization log(α) <span id="alphaVal">0</span></label>
+      <input type="range" id="alpha" min="-6" max="6" value="0" step="0.5">
+    </div>
+    <div class="control">
+      <label>Method</label>
+      <div class="method-toggle">
+        <button class="active" data-method="ols">OLS</button>
+        <button data-method="ridge">Ridge</button>
+      </div>
+    </div>
+    <div class="formula-box" id="formulaBox"></div>
+    <div id="warningBox" style="display:none; background:#fff3cd; border:1px solid #ffc107; border-radius:6px; padding:8px 12px; font-size:.8rem; color:#856404;"></div>
+    <button class="btn-new-data" id="btnNewData">New Data</button>
+    <div class="metrics">
+      <div class="mse-box">
+        <div class="train"><div class="label">Train MSE</div><div class="value" id="trainMSE">—</div></div>
+        <div class="test"><div class="label">Test MSE</div><div class="value" id="testMSE">—</div></div>
+      </div>
+    </div>
+    <div class="metrics">
+      <strong style="font-size:.85rem">Coefficients</strong>
+      <div class="coeff-wrap">
+        <table id="coeffTable"><thead><tr><th>Term</th><th>Value</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --- Seeded PRNG (xorshift128) ---
+let seed = 42;
+function xorshift() {
+  let s = seed;
+  s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+  seed = s;
+  return (s >>> 0) / 4294967296;
+}
+function randNormal() {
+  let u, v, s;
+  do { u = 2 * xorshift() - 1; v = 2 * xorshift() - 1; s = u*u + v*v; } while (s >= 1 || s === 0);
+  return u * Math.sqrt(-2 * Math.log(s) / s);
+}
+
+// --- True function ---
+function trueFunc(x) { return 0.5*x*x*x - x*x + 0.3*x + 1; }
+
+// --- Data generation ---
+let N = 50;
+let xRaw = [], yClean = [], yNoisy = [], trainIdx = [], testIdx = [];
+
+function generateData() {
+  N = parseInt(document.getElementById('npoints').value);
+  xRaw = []; yClean = []; yNoisy = [];
+  const noiseLevel = parseFloat(document.getElementById('noise').value);
+  for (let i = 0; i < N; i++) {
+    const x = -1 + 2 * i / (N - 1);
+    xRaw.push(x);
+    const yc = trueFunc(x);
+    yClean.push(yc);
+    yNoisy.push(yc + noiseLevel * randNormal());
+  }
+  splitData();
+}
+
+function splitData() {
+  const frac = parseFloat(document.getElementById('split').value);
+  const nTrain = Math.max(2, Math.round(N * frac));
+  // Use a seeded shuffle for reproducible splits
+  const indices = Array.from({length: N}, (_, i) => i);
+  // Fisher-Yates with seeded random (use a copy of seed)
+  const savedSeed = seed;
+  seed = 12345; // fixed seed for split
+  for (let i = N - 1; i > 0; i--) {
+    const j = Math.floor(xorshift() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  seed = savedSeed;
+  trainIdx = indices.slice(0, nTrain);
+  testIdx = indices.slice(nTrain);
+}
+
+// --- Matrix operations ---
+function vandermonde(xs, deg) {
+  return xs.map(x => {
+    const row = [1];
+    for (let d = 1; d <= deg; d++) row.push(Math.pow(x, d));
+    return row;
+  });
+}
+
+function matT(A) {
+  const rows = A.length, cols = A[0].length;
+  const R = Array.from({length: cols}, () => new Array(rows));
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) R[j][i] = A[i][j];
+  return R;
+}
+
+function matMul(A, B) {
+  const m = A.length, n = B[0].length, p = B.length;
+  const R = Array.from({length: m}, () => new Float64Array(n));
+  for (let i = 0; i < m; i++) for (let k = 0; k < p; k++) {
+    const a = A[i][k];
+    for (let j = 0; j < n; j++) R[i][j] += a * B[k][j];
+  }
+  return R;
+}
+
+function matVecMul(A, v) {
+  return A.map(row => row.reduce((s, a, j) => s + a * v[j], 0));
+}
+
+function matInverse(M) {
+  const n = M.length;
+  const A = M.map(row => [...row]);
+  const I = Array.from({length: n}, (_, i) => { const r = new Array(n).fill(0); r[i] = 1; return r; });
+  for (let c = 0; c < n; c++) {
+    let maxR = c, maxV = Math.abs(A[c][c]);
+    for (let r = c + 1; r < n; r++) { if (Math.abs(A[r][c]) > maxV) { maxV = Math.abs(A[r][c]); maxR = r; } }
+    [A[c], A[maxR]] = [A[maxR], A[c]];
+    [I[c], I[maxR]] = [I[maxR], I[c]];
+    const piv = A[c][c];
+    if (Math.abs(piv) < 1e-14) return null;
+    for (let j = 0; j < n; j++) { A[c][j] /= piv; I[c][j] /= piv; }
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = A[r][c];
+      for (let j = 0; j < n; j++) { A[r][j] -= f * A[c][j]; I[r][j] -= f * I[c][j]; }
+    }
+  }
+  return I;
+}
+
+// --- Solvers ---
+function solveOLS(X, y) {
+  const Xt = matT(X);
+  const XtX = matMul(Xt, X);
+  const Xty = matVecMul(Xt, y);
+  let inv = matInverse(XtX);
+  if (!inv) {
+    // Singular matrix: fall back to tiny Ridge (minimum-norm solution)
+    const p = XtX.length;
+    for (let i = 0; i < p; i++) XtX[i][i] += 1e-8;
+    inv = matInverse(XtX);
+    if (!inv) return new Array(p).fill(0);
+  }
+  return matVecMul(inv, Xty);
+}
+
+function solveRidge(X, y, alpha) {
+  const Xt = matT(X);
+  const XtX = matMul(Xt, X);
+  const p = XtX.length;
+  // Add alpha to diagonal (skip intercept at index 0)
+  for (let i = 1; i < p; i++) XtX[i][i] += alpha;
+  const Xty = matVecMul(Xt, y);
+  const inv = matInverse(XtX);
+  if (!inv) return new Array(p).fill(0);
+  return matVecMul(inv, Xty);
+}
+
+// --- MSE ---
+function mse(X, y, beta) {
+  let s = 0;
+  for (let i = 0; i < X.length; i++) {
+    let pred = 0;
+    for (let j = 0; j < beta.length; j++) pred += X[i][j] * beta[j];
+    s += (y[i] - pred) ** 2;
+  }
+  return s / X.length;
+}
+
+// --- Compute train/test MSE for given params (uses current data) ---
+function computeMSEs(deg, meth, alpha) {
+  const xTrain = trainIdx.map(i => xRaw[i]);
+  const yTrain = trainIdx.map(i => yNoisy[i]);
+  const xTest = testIdx.map(i => xRaw[i]);
+  const yTest = testIdx.map(i => yNoisy[i]);
+  const Xtrain = vandermonde(xTrain, deg);
+  const Xtest = vandermonde(xTest, deg);
+  let beta;
+  if (meth === 'ridge') beta = solveRidge(Xtrain, yTrain, alpha);
+  else beta = solveOLS(Xtrain, yTrain);
+  const tr = mse(Xtrain, yTrain, beta);
+  const te = xTest.length > 0 ? mse(Xtest, yTest, beta) : 0;
+  return { trainMSE: tr, testMSE: te, beta };
+}
+
+// --- Formula box ---
+function updateFormula() {
+  const box = document.getElementById('formulaBox');
+  if (method === 'ols') {
+    box.innerHTML =
+      '<strong>Ordinary Least Squares</strong>' +
+      '<div class="formula">min<sub>&beta;</sub> &sum;<sub>i</sub> (y<sub>i</sub> &minus; &beta;<sup>T</sup>x<sub>i</sub>)&sup2;</div>' +
+      '<div>Closed-form solution:</div>' +
+      '<div class="formula">&beta; = (X<sup>T</sup>X)<sup>&minus;1</sup> X<sup>T</sup>y</div>' +
+      '<div class="hint">Polynomial features [1, x, x&sup2;, &hellip;, x<sup>d</sup>] turn polynomial fitting into linear regression.</div>';
+  } else {
+    box.innerHTML =
+      '<strong>Ridge Regression (L2)</strong>' +
+      '<div class="formula">min<sub>&beta;</sub> &sum;<sub>i</sub> (y<sub>i</sub> &minus; &beta;<sup>T</sup>x<sub>i</sub>)&sup2; + &alpha; &sum;<sub>j</sub> &beta;<sub>j</sub>&sup2;</div>' +
+      '<div>Closed-form solution:</div>' +
+      '<div class="formula">&beta; = (X<sup>T</sup>X + &alpha;I)<sup>&minus;1</sup> X<sup>T</sup>y</div>' +
+      '<div class="hint">The penalty &alpha;&sum;&beta;&sup2; shrinks coefficients toward zero, reducing overfitting without lowering the degree. Larger &alpha; = stronger regularization.</div>';
+  }
+}
+
+// --- Main update ---
+let method = 'ols';
+let lastSlider = 'degree'; // track which slider was last touched
+let plotInitialized = false;
+let errorPlotInitialized = false;
+
+function updateAll(regenerate = false) {
+  if (regenerate) generateData();
+  else splitData();
+
+  const deg = parseInt(document.getElementById('degree').value);
+  const logAlpha = parseFloat(document.getElementById('alpha').value);
+  const alpha = Math.pow(10, logAlpha);
+
+  // Update labels
+  document.getElementById('degVal').textContent = deg;
+  document.getElementById('noiseVal').textContent = parseFloat(document.getElementById('noise').value).toFixed(1);
+  document.getElementById('splitVal').textContent = Math.round(parseFloat(document.getElementById('split').value) * 100) + '%';
+  document.getElementById('alphaVal').textContent = logAlpha.toFixed(1);
+
+  const nTrain = trainIdx.length;
+  const warn = document.getElementById('warningBox');
+  if (deg + 1 > nTrain) {
+    warn.style.display = 'block';
+    warn.textContent = 'Degree ' + deg + ' needs ' + (deg + 1) + ' parameters but only ' + nTrain + ' training points — system is underdetermined.';
+  } else {
+    warn.style.display = 'none';
+  }
+
+  const { trainMSE, testMSE, beta } = computeMSEs(deg, method, alpha);
+
+  document.getElementById('trainMSE').textContent = trainMSE < 100 ? trainMSE.toFixed(4) : trainMSE.toExponential(2);
+  document.getElementById('testMSE').textContent = testMSE < 100 ? testMSE.toFixed(4) : testMSE.toExponential(2);
+
+  // Fitted curve on dense grid
+  const xDense = [], yTrue = [], yFit = [];
+  for (let i = 0; i <= 200; i++) {
+    const x = -1 + 2 * i / 200;
+    xDense.push(x);
+    yTrue.push(trueFunc(x));
+    let pred = 0;
+    for (let d = 0; d <= deg; d++) pred += beta[d] * Math.pow(x, d);
+    yFit.push(pred);
+  }
+
+  // Clamp fitted curve for display
+  const xTrain = trainIdx.map(i => xRaw[i]);
+  const yTrain = trainIdx.map(i => yNoisy[i]);
+  const xTest = testIdx.map(i => xRaw[i]);
+  const yTest = testIdx.map(i => yNoisy[i]);
+  const yAll = [...yTrain, ...yTest, ...yTrue];
+  const yMin = Math.min(...yAll) - 1;
+  const yMax = Math.max(...yAll) + 1;
+  const yFitClamped = yFit.map(v => Math.max(yMin - 2, Math.min(yMax + 2, v)));
+
+  // Main plot
+  const traces = [
+    { x: xTrain, y: yTrain, mode: 'markers', name: 'Train', marker: { color: '#4a7cff', size: 8 } },
+    { x: xTest, y: yTest, mode: 'markers', name: 'Test', marker: { color: '#e74c3c', size: 8, symbol: 'diamond' } },
+    { x: xDense, y: yTrue, mode: 'lines', name: 'True function', line: { color: '#aaa', dash: 'dash', width: 2 } },
+    { x: xDense, y: yFitClamped, mode: 'lines', name: 'Fitted (deg ' + deg + ')', line: { color: '#2ecc71', width: 3 } },
+  ];
+  const layout = {
+    margin: { t: 30, r: 20, b: 40, l: 50 },
+    xaxis: { title: 'x', range: [-1.1, 1.1] },
+    yaxis: { title: 'y', range: [yMin, yMax] },
+    legend: { x: 0.01, y: 0.99, bgcolor: 'rgba(255,255,255,0.8)' },
+    font: { family: '-apple-system, sans-serif' },
+  };
+  if (!plotInitialized) {
+    Plotly.newPlot('plot', traces, layout, { responsive: true });
+    plotInitialized = true;
+  } else {
+    Plotly.react('plot', traces, layout);
+  }
+
+  // Coefficient table
+  const tbody = document.querySelector('#coeffTable tbody');
+  tbody.innerHTML = '';
+  const labels = ['intercept', ...Array.from({length: deg}, (_, i) => 'x' + (i + 1 === 1 ? '' : '<sup>' + (i+1) + '</sup>'))];
+  for (let j = 0; j <= deg; j++) {
+    const tr = document.createElement('tr');
+    const cls = Math.abs(beta[j]) < 0.01 ? ' class="near-zero"' : '';
+    tr.innerHTML = '<td' + cls + '>' + labels[j] + '</td><td' + cls + '>' + beta[j].toFixed(4) + '</td>';
+    tbody.appendChild(tr);
+  }
+
+  // Formula box
+  updateFormula();
+
+  // Error sweep plot
+  updateErrorPlot(deg, method, alpha, logAlpha, trainMSE, testMSE);
+}
+
+// --- Error sweep plot ---
+function updateErrorPlot(curDeg, curMethod, curAlpha, curLogAlpha, curTrainMSE, curTestMSE) {
+  let sweepX = [], sweepTrainMSE = [], sweepTestMSE = [];
+  let xTitle = '', curX = 0;
+
+  if (lastSlider === 'degree') {
+    xTitle = 'Polynomial Degree';
+    curX = curDeg;
+    for (let d = 1; d <= 15; d++) {
+      const r = computeMSEs(d, curMethod, curAlpha);
+      sweepX.push(d);
+      sweepTrainMSE.push(r.trainMSE);
+      sweepTestMSE.push(r.testMSE);
+    }
+  } else if (lastSlider === 'alpha') {
+    xTitle = 'log(α)';
+    curX = curLogAlpha;
+    for (let la = -6; la <= 6; la += 0.5) {
+      const a = Math.pow(10, la);
+      const r = computeMSEs(curDeg, curMethod, a);
+      sweepX.push(la);
+      sweepTrainMSE.push(r.trainMSE);
+      sweepTestMSE.push(r.testMSE);
+    }
+  } else if (lastSlider === 'split') {
+    xTitle = 'Train Fraction';
+    curX = parseFloat(document.getElementById('split').value);
+    const savedTrain = [...trainIdx], savedTest = [...testIdx];
+    for (let frac = 0.1; frac <= 0.9; frac += 0.05) {
+      // Temporarily change split
+      const nTrain = Math.max(2, Math.round(N * frac));
+      const indices = Array.from({length: N}, (_, i) => i);
+      const ss = seed; seed = 12345;
+      for (let i = N - 1; i > 0; i--) { const j = Math.floor(xorshift() * (i + 1)); [indices[i], indices[j]] = [indices[j], indices[i]]; }
+      seed = ss;
+      trainIdx = indices.slice(0, nTrain);
+      testIdx = indices.slice(nTrain);
+      const r = computeMSEs(curDeg, curMethod, curAlpha);
+      sweepX.push(Math.round(frac * 100) / 100);
+      sweepTrainMSE.push(r.trainMSE);
+      sweepTestMSE.push(r.testMSE);
+    }
+    // Restore
+    trainIdx = savedTrain; testIdx = savedTest;
+  } else if (lastSlider === 'noise') {
+    xTitle = 'Noise Level';
+    curX = parseFloat(document.getElementById('noise').value);
+    const savedSeed = seed;
+    const savedXRaw = [...xRaw], savedYNoisy = [...yNoisy];
+    for (let nl = 0; nl <= 2; nl += 0.1) {
+      seed = parseInt(document.getElementById('btnNewData').dataset.seed || 42);
+      xRaw = []; yNoisy = [];
+      for (let i = 0; i < N; i++) {
+        const x = -1 + 2 * i / (N - 1);
+        xRaw.push(x);
+        yNoisy.push(trueFunc(x) + nl * randNormal());
+      }
+      const r = computeMSEs(curDeg, curMethod, curAlpha);
+      sweepX.push(Math.round(nl * 10) / 10);
+      sweepTrainMSE.push(r.trainMSE);
+      sweepTestMSE.push(r.testMSE);
+    }
+    // Restore
+    xRaw = savedXRaw; yNoisy = savedYNoisy; seed = savedSeed;
+  }
+
+  // Cap MSE for display (avoid extreme spikes ruining the scale)
+  const allMSE = [...sweepTrainMSE, ...sweepTestMSE].filter(v => isFinite(v));
+  const p90 = allMSE.sort((a,b) => a-b)[Math.floor(allMSE.length * 0.9)] || 1;
+  const yMaxErr = Math.max(p90 * 2.5, 0.1);
+  const clamp = v => Math.min(v, yMaxErr);
+
+  const errTraces = [
+    { x: sweepX, y: sweepTrainMSE.map(clamp), mode: 'lines+markers', name: 'Train MSE', line: { color: '#4a7cff', width: 2 }, marker: { size: 4 } },
+    { x: sweepX, y: sweepTestMSE.map(clamp), mode: 'lines+markers', name: 'Test MSE', line: { color: '#e74c3c', width: 2 }, marker: { size: 4 } },
+    { x: [curX, curX], y: [0, yMaxErr], mode: 'lines', name: 'Current', line: { color: '#333', width: 1.5, dash: 'dot' }, showlegend: false },
+  ];
+  const errLayout = {
+    margin: { t: 8, r: 20, b: 36, l: 50 },
+    xaxis: { title: xTitle },
+    yaxis: { title: 'MSE', range: [0, yMaxErr] },
+    legend: { x: 0.01, y: 0.99, bgcolor: 'rgba(255,255,255,0.8)' },
+    font: { family: '-apple-system, sans-serif', size: 11 },
+  };
+  if (!errorPlotInitialized) {
+    Plotly.newPlot('errorPlot', errTraces, errLayout, { responsive: true });
+    errorPlotInitialized = true;
+  } else {
+    Plotly.react('errorPlot', errTraces, errLayout);
+  }
+}
+
+// --- Event listeners ---
+document.getElementById('degree').addEventListener('input', () => { lastSlider = 'degree'; updateAll(); });
+document.getElementById('npoints').addEventListener('input', () => { document.getElementById('nVal').textContent = document.getElementById('npoints').value; seed = parseInt(document.getElementById('btnNewData').dataset.seed || 42); generateData(); updateAll(); });
+document.getElementById('noise').addEventListener('input', () => { lastSlider = 'noise'; seed = parseInt(document.getElementById('btnNewData').dataset.seed || 42); generateData(); updateAll(); });
+document.getElementById('split').addEventListener('input', () => { lastSlider = 'split'; updateAll(); });
+document.getElementById('alpha').addEventListener('input', () => { lastSlider = 'alpha'; updateAll(); });
+
+document.querySelectorAll('.method-toggle button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.method-toggle button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    method = btn.dataset.method;
+    updateAll();
+  });
+});
+
+document.getElementById('btnNewData').addEventListener('click', () => {
+  const newSeed = Math.floor(Math.random() * 100000);
+  seed = newSeed;
+  document.getElementById('btnNewData').dataset.seed = newSeed;
+  generateData();
+  updateAll();
+});
+
+// --- Init ---
+generateData();
+updateAll();
+</script>
+</body>
+</html>
