@@ -14,7 +14,7 @@ from rclpy.qos import qos_profile_sensor_data
 from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import LaserScan
 
-from sheep.decide import Params, decide
+from sheep.decide import Params, decide, new_state
 
 
 class Sheep(Node):
@@ -29,6 +29,9 @@ class Sheep(Node):
         self.declare_parameter('rate_hz', 10.0)
         self.params = Params(**{f.name: self.get_parameter(f.name).value for f in fields(Params)})
         self.scan_timeout = self.get_parameter('scan_timeout').value
+        if self.params.flee_speed > 0.22:   # a TurtleBot3 Burger cannot go faster
+            self.get_logger().warn(f'flee_speed {self.params.flee_speed} > burger max 0.22 - using 0.22')
+            self.params.flee_speed = 0.22
 
         self.pub = self.create_publisher(TwistStamped, 'cmd_vel', 10)
         self.sub = self.create_subscription(LaserScan, 'scan', self.on_scan, qos_profile_sensor_data)
@@ -38,7 +41,7 @@ class Sheep(Node):
                                        clock=self.steady)
         self.scan = None
         self.scan_at = None
-        self.state = {'fleeing': False, 'last_seen': None}
+        self.state = new_state()
         self.mode = None
 
     def now(self):
@@ -52,7 +55,7 @@ class Sheep(Node):
         if self.scan_at is None or self.now() - self.scan_at > self.scan_timeout:
             if self.scan_at is not None:
                 self.get_logger().warn('no recent scan - stopping', throttle_duration_sec=2.0)
-            self.state['fleeing'] = False
+            self.state = new_state()
             self.send(0.0, 0.0)
             return
         s = self.scan

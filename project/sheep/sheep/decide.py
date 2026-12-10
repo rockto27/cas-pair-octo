@@ -81,6 +81,22 @@ def stands_free(idx, pts, ranges, range_min, range_max, margin=0.10):
 
 def find_dog(angle_min, angle_increment, ranges, range_min, range_max, p: Params):
     """(x, y) of the nearest group of 2-4 legs, or None."""
+    dogs = find_dogs(angle_min, angle_increment, ranges, range_min, range_max, p)
+    if not dogs:
+        return None
+    return min((centre(g) for g in dogs), key=lambda d: math.hypot(*d))
+
+
+def centre(legs):
+    return sum(q[0] for q in legs) / len(legs), sum(q[1] for q in legs) / len(legs)
+
+
+def find_dogs(angle_min, angle_increment, ranges, range_min, range_max, p: Params):
+    """Every group of 2-4 legs: a list of dogs, each a list of leg positions (x, y).
+
+    Anything leg-like counts - the Go2, a second dog, a person's feet, a chair. The sheep
+    cannot tell them apart from one scan, so it treats them all as danger.
+    """
     legs = []
     for idx, c in clusters(angle_min, angle_increment, ranges, range_min, range_max, p.cluster_gap):
         if math.dist(c[0], c[-1]) > p.leg_max_width:
@@ -107,11 +123,15 @@ def find_dog(angle_min, angle_increment, ranges, range_min, range_max, p: Params
         groups.setdefault(root(i), []).append(leg)
     dogs = []
     for g in groups.values():
-        if 2 <= len(g) <= 4:
-            dogs.append((sum(q[0] for q in g) / len(g), sum(q[1] for q in g) / len(g)))
-    if not dogs:
-        return None
-    return min(dogs, key=lambda d: math.hypot(*d))
+        if not 2 <= len(g) <= 4:
+            continue
+        # legs on opposite sides of the sheep (e.g. it stands between chair legs or
+        # between someone's feet) are not one dog: its centre would be on top of the sheep
+        bearings = [math.atan2(y, x) for x, y in g]
+        if max(abs(wrap(a - b)) for a in bearings for b in bearings) > math.radians(90):
+            continue
+        dogs.append(g)
+    return dogs
 
 
 # ---------------------------------------------------------------- 3. the gap
@@ -175,36 +195,72 @@ def pick_direction(angle_min, angle_increment, ranges, range_min, range_max, wan
 
 
 # ---------------------------------------------------------------- 2. flee or calm
-def decide(state, now, angle_min, angle_increment, ranges, range_min, range_max, p: Params):
-    """One tick. state: dict with 'fleeing' (bool) and 'last_seen' (time or None).
+def new_state():
+    return {'fleeing': False, 'last_threat': None, 'away': None, 'last_cmd': None}
 
-    Returns (linear, angular, mode, dog) - mode is 'calm', 'flee', 'flee (dog lost)' or
-    'boxed in'; dog is (x, y) in the robot frame or None.
+
+def decide(state, now, angle_min, angle_increment, ranges, range_min, range_max, p: Params):
+    """One tick. state: from new_state(), kept between ticks.
+
+    Returns (linear, angular, mode, dog) - mode is 'calm', 'flee' or 'boxed in'; dog is the
+    nearest leg group's centre (x, y) in the robot frame, or None.
+
+    - Flee from ALL leg groups closer than calm_distance at once (two dogs, a person's feet):
+      each pushes the sheep away, nearer ones harder. No jumping between "which dog".
+    - Start fleeing when anything is closer than flee_distance. Calm down only after
+      hold_time seconds with nothing closer than calm_distance - a dog that flickers out of
+      one scan, or a far chair, does not end the flight.
+    - The flee direction is smoothed over a few ticks, so it does not jump with every scan.
     """
-    dog = find_dog(angle_min, angle_increment, ranges, range_min, range_max, p)
-    if dog is not None:
-        dist = math.hypot(*dog)
-        if dist < p.flee_distance:
-            state['fleeing'] = True
-        elif dist > p.calm_distance:
-            state['fleeing'] = False
-        if state['fleeing']:
-            state['last_seen'] = now
-    elif state['fleeing'] and (state['last_seen'] is None or now - state['last_seen'] > p.hold_time):
+    dogs = find_dogs(angle_min, angle_increment, ranges, range_min, range_max, p)
+    dog = min((centre(g) for g in dogs), key=lambda d: math.hypot(*d)) if dogs else None
+
+    # the sheep turned since the last tick: the remembered direction turns with it
+    if state['away'] is not None and state['last_cmd'] is not None:
+        ang, t = state['last_cmd']
+        state['away'] = wrap(state['away'] - ang * (now - t))
+
+    # push from every leg of every group within calm_distance, 1/distance weighted
+    push_x = push_y = 0.0
+    nearest = None
+    for g in dogs:
+        cx, cy = centre(g)
+        d = math.hypot(cx, cy)
+        nearest = d if nearest is None else min(nearest, d)
+        if d < p.calm_distance:
+            push_x -= cx / (d * d)
+            push_y -= cy / (d * d)
+
+    if nearest is not None and nearest < p.flee_distance:
+        state['fleeing'] = True
+    if nearest is not None and nearest < p.calm_distance:
+        state['last_threat'] = now
+    if state['fleeing'] and (state['last_threat'] is None or now - state['last_threat'] > p.hold_time):
         state['fleeing'] = False
+        state['away'] = None
 
     if not state['fleeing']:
+        state['last_cmd'] = (0.0, now)
         return 0.0, 0.0, 'calm', dog
 
-    if dog is not None:
-        wanted, mode = math.atan2(-dog[1], -dog[0]), 'flee'     # straight away from the dog
-    else:
-        wanted, mode = 0.0, 'flee (dog lost)'                   # keep running the way we go
+    if push_x or push_y:
+        new = math.atan2(push_y, push_x)
+        if state['away'] is None:
+            state['away'] = new
+        else:   # smooth: move 40% of the way towards the new direction each tick
+            state['away'] = wrap(state['away'] + 0.4 * wrap(new - state['away']))
+    elif state['away'] is None:
+        state['away'] = 0.0          # threat just out of sight: keep running the way we face
+    wanted = state['away']
+
     direction = pick_direction(angle_min, angle_increment, ranges, range_min, range_max, wanted, p)
     if direction is None:                                       # boxed in: turn, don't drive
-        return 0.0, math.copysign(p.turn_speed, wrap(wanted) or 1.0), 'boxed in', dog
+        angular = math.copysign(p.turn_speed, wrap(wanted) or 1.0)
+        state['last_cmd'] = (angular, now)
+        return 0.0, angular, 'boxed in', dog
 
     angular = max(-p.turn_speed, min(p.turn_speed, p.turn_gain * direction))
     # drive only when roughly facing the chosen direction; slow down while turning
     linear = p.flee_speed * max(0.0, math.cos(direction)) ** 2 if abs(direction) < math.radians(60) else 0.0
-    return linear, angular, mode, dog
+    state['last_cmd'] = (angular, now)
+    return linear, angular, 'flee', dog

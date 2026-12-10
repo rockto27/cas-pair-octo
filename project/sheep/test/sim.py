@@ -4,7 +4,7 @@ Not ROS, not Gazebo - just geometry. Used by test_sim.py, and by plot_sim.py to 
 """
 import math
 
-from sheep.decide import Params, decide
+from sheep.decide import Params, decide, new_state
 
 INF = float('inf')
 LEG_R = 0.03                     # Go2 leg ~ 6 cm thick
@@ -79,7 +79,7 @@ def run(sheep, dog_xy, opening=0.40, behind=0.8, dog_speed=0.25, seconds=90, dt=
     and the path."""
     p = params or Params()
     walls, goal = pen(opening)
-    state = {'fleeing': False, 'last_seen': None}
+    state = new_state()
     dx, dy = dog_xy
     path, dog_path, modes = [], [], []
     for k in range(int(seconds / dt)):
